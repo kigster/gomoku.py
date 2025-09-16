@@ -1,25 +1,29 @@
 import React from 'react';
 import styled from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Player } from '../types/game.ts';
+import { Player, Move, PlayerType } from '../types/game';
 
 interface GameBoardProps {
   board: number[][];
   onCellClick: (x: number, y: number) => void;
   lastMove: [number, number] | null;
+  moveHistory: Move[];
+  blackPlayerType: PlayerType;
+  whitePlayerType: PlayerType;
   isInteractive: boolean;
   winningLine?: [number, number][] | null;
 }
 
-const BoardContainer = styled.div`
+const CenteredGameBoardContainer = styled.div`
   display: flex;
   justify-content: center;
   align-items: center;
   margin: 20px 0;
   perspective: 1000px;
+  transform: translateY(-10px);
 `;
 
-const Board = styled(motion.div)<{ size: number }>`
+const AnimatedGomokuBoard = styled(motion.div)<{ size: number }>`
   display: grid;
   grid-template-columns: repeat(${props => props.size}, 1fr);
   grid-template-rows: repeat(${props => props.size}, 1fr);
@@ -31,14 +35,15 @@ const Board = styled(motion.div)<{ size: number }>`
     0 20px 40px rgba(0, 0, 0, 0.3),
     inset 0 2px 4px rgba(255, 255, 255, 0.1);
   border: 3px solid #654321;
-  max-width: min(90vh, 70vw);
   width: 600px;
   height: 600px;
-  aspect-ratio: 1;
+  flex-shrink: 0;
+  position: relative;
 `;
 
-const Cell = styled(motion.button)<{ 
+const InteractiveBoardCell = styled(motion.button)<{ 
   isLastMove: boolean; 
+  isLastAIMove: boolean;
   isWinning: boolean;
   isInteractive: boolean;
 }>`
@@ -59,6 +64,14 @@ const Cell = styled(motion.button)<{
       0 0 15px rgba(255, 215, 0, 0.8),
       inset 0 0 10px rgba(255, 215, 0, 0.3);
     border-color: #FFD700;
+  `}
+  
+  ${props => props.isLastAIMove && `
+    box-shadow: 
+      0 0 20px rgba(0, 150, 255, 0.9),
+      inset 0 0 15px rgba(0, 150, 255, 0.4);
+    border-color: #0096FF;
+    background: linear-gradient(135deg, #E6F3FF, #CCE7FF);
   `}
   
   ${props => props.isWinning && `
@@ -83,7 +96,7 @@ const Cell = styled(motion.button)<{
   }
 `;
 
-const Stone = styled(motion.div)<{ player: Player; isNew: boolean }>`
+const AnimatedGameStone = styled(motion.div)<{ player: Player; isNew: boolean }>`
   width: 85%;
   height: 85%;
   border-radius: 50%;
@@ -107,7 +120,7 @@ const Stone = styled(motion.div)<{ player: Player; isNew: boolean }>`
   `}
 `;
 
-const StoneLabel = styled.div<{ player: Player }>`
+const GameStoneSymbol = styled.div<{ player: Player }>`
   font-size: clamp(0.6rem, 2vw, 1rem);
   font-weight: bold;
   color: ${props => props.player === Player.BLACK ? '#fff' : '#333'};
@@ -116,34 +129,14 @@ const StoneLabel = styled.div<{ player: Player }>`
     : '1px 1px 2px rgba(0, 0, 0, 0.3)'};
 `;
 
-const GridLines = styled.div<{ size: number }>`
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  pointer-events: none;
-  z-index: 1;
-`;
-
-const GridLine = styled.div<{ isVertical: boolean; position: number; size: number }>`
-  position: absolute;
-  background: rgba(139, 115, 85, 0.3);
-  ${props => props.isVertical ? `
-    width: 1px;
-    height: 100%;
-    left: ${(props.position / props.size) * 100}%;
-  ` : `
-    height: 1px;
-    width: 100%;
-    top: ${(props.position / props.size) * 100}%;
-  `}
-`;
 
 export const GameBoard: React.FC<GameBoardProps> = ({
   board,
   onCellClick,
   lastMove,
+  moveHistory,
+  blackPlayerType,
+  whitePlayerType,
   isInteractive,
   winningLine = null
 }) => {
@@ -153,6 +146,21 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     return lastMove ? lastMove[0] === x && lastMove[1] === y : false;
   };
   
+  const isLastAIMoveCell = (x: number, y: number): boolean => {
+    if (!lastMove || !moveHistory.length) return false;
+    
+    // Check if this is the last move position
+    if (lastMove[0] !== x || lastMove[1] !== y) return false;
+    
+    // Get the last move from history
+    const lastMoveFromHistory = moveHistory[moveHistory.length - 1];
+    if (!lastMoveFromHistory) return false;
+    
+    // Check if the last move was made by an AI player
+    const playerType = lastMoveFromHistory.player === Player.BLACK ? blackPlayerType : whitePlayerType;
+    return playerType === PlayerType.AI;
+  };
+  
   const isWinningCell = (x: number, y: number): boolean => {
     return winningLine ? winningLine.some(([wx, wy]) => wx === x && wy === y) : false;
   };
@@ -160,20 +168,21 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const getCellKey = (x: number, y: number): string => `${x}-${y}`;
   
   return (
-    <BoardContainer>
-      <Board
+    <CenteredGameBoardContainer>
+      <AnimatedGomokuBoard
         size={boardSize}
-        initial={{ rotateX: 45, scale: 0.8, opacity: 0 }}
-        animate={{ rotateX: 0, scale: 1, opacity: 1 }}
-        transition={{ duration: 0.8, ease: "easeOut" }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.3, ease: "easeOut" }}
       >
         {board.map((row, x) =>
           row.map((cell, y) => (
-            <Cell
+            <InteractiveBoardCell
               key={getCellKey(x, y)}
               onClick={() => isInteractive && cell === Player.EMPTY && onCellClick(x, y)}
               disabled={!isInteractive || cell !== Player.EMPTY}
               isLastMove={isLastMoveCell(x, y)}
+              isLastAIMove={isLastAIMoveCell(x, y)}
               isWinning={isWinningCell(x, y)}
               isInteractive={isInteractive}
               whileHover={isInteractive && cell === Player.EMPTY ? { 
@@ -184,7 +193,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             >
               <AnimatePresence>
                 {cell !== Player.EMPTY && (
-                  <Stone
+                  <AnimatedGameStone
                     player={cell as Player}
                     isNew={isLastMoveCell(x, y)}
                     initial={{ scale: 0, rotate: 180 }}
@@ -198,16 +207,16 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     }}
                     whileHover={{ scale: 1.1 }}
                   >
-                    <StoneLabel player={cell as Player}>
+                    <GameStoneSymbol player={cell as Player}>
                       {cell === Player.BLACK ? '●' : '○'}
-                    </StoneLabel>
-                  </Stone>
+                    </GameStoneSymbol>
+                  </AnimatedGameStone>
                 )}
               </AnimatePresence>
-            </Cell>
+            </InteractiveBoardCell>
           ))
         )}
-      </Board>
-    </BoardContainer>
+      </AnimatedGomokuBoard>
+    </CenteredGameBoardContainer>
   );
 };

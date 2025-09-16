@@ -1,14 +1,14 @@
 import React from 'react';
 import styled from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Move, Player } from '../types/game.ts';
+import { Move, Player } from '../types/game';
 
 interface MoveHistoryProps {
   moves: Move[];
   onMoveClick?: (moveIndex: number) => void;
 }
 
-const HistoryContainer = styled.div`
+const MoveHistoryPanelContainer = styled.div`
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -17,12 +17,13 @@ const HistoryContainer = styled.div`
   backdrop-filter: blur(10px);
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  height: calc(100vh - 200px);
-  min-width: 280px;
-  max-width: 320px;
+  height: 700px;
+  min-width: 560px;
+  max-width: 640px;
+  width: 100%;
 `;
 
-const HistoryTitle = styled.h3`
+const MoveHistoryHeaderTitle = styled.h3`
   color: white;
   font-size: 18px;
   font-weight: 600;
@@ -30,7 +31,7 @@ const HistoryTitle = styled.h3`
   text-align: center;
 `;
 
-const MovesContainer = styled.div`
+const ScrollableMovesListContainer = styled.div`
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -58,7 +59,7 @@ const MovesContainer = styled.div`
   }
 `;
 
-const MoveItem = styled(motion.div)<{ isLatest: boolean }>`
+const AnimatedMoveListItem = styled(motion.div)<{ isLatest: boolean }>`
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -78,20 +79,20 @@ const MoveItem = styled(motion.div)<{ isLatest: boolean }>`
   }
 `;
 
-const MoveInfo = styled.div`
+const MoveInfoLeftSection = styled.div`
   display: flex;
   align-items: center;
   gap: 12px;
 `;
 
-const MoveNumber = styled.div`
+const MoveNumberBadge = styled.div`
   color: rgba(255, 255, 255, 0.7);
   font-size: 14px;
   font-weight: 500;
   min-width: 24px;
 `;
 
-const PlayerIcon = styled.div<{ player: Player }>`
+const SmallPlayerStone = styled.div<{ player: Player }>`
   width: 24px;
   height: 24px;
   border-radius: 50%;
@@ -109,7 +110,7 @@ const PlayerIcon = styled.div<{ player: Player }>`
     : '0 2px 4px rgba(0, 0, 0, 0.3), inset 1px 1px 2px rgba(0, 0, 0, 0.1)'};
 `;
 
-const MovePosition = styled.div`
+const MoveCoordinateLabel = styled.div`
   color: white;
   font-size: 14px;
   font-weight: 500;
@@ -117,26 +118,26 @@ const MovePosition = styled.div`
   min-width: 50px;
 `;
 
-const MoveStats = styled.div`
+const MoveStatsRightSection = styled.div`
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
 `;
 
-const MoveTime = styled.div`
+const MoveTimingDisplay = styled.div`
   color: rgba(255, 255, 255, 0.7);
   font-size: 12px;
   font-family: 'SF Mono', monospace;
 `;
 
-const AIStats = styled.div`
+const AIPositionsEvaluated = styled.div`
   color: rgba(0, 123, 255, 0.8);
   font-size: 11px;
   font-family: 'SF Mono', monospace;
 `;
 
-const EmptyState = styled.div`
+const EmptyStateContainer = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -147,12 +148,12 @@ const EmptyState = styled.div`
   text-align: center;
 `;
 
-const EmptyIcon = styled.div`
+const EmptyStateIconDisplay = styled.div`
   font-size: 48px;
   opacity: 0.3;
 `;
 
-const EmptyText = styled.div`
+const EmptyStateTextMessage = styled.div`
   font-size: 14px;
   line-height: 1.4;
 `;
@@ -192,26 +193,26 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
 }) => {
   if (moves.length === 0) {
     return (
-      <HistoryContainer>
-        <HistoryTitle>Move History</HistoryTitle>
-        <EmptyState>
-          <EmptyIcon>🎯</EmptyIcon>
-          <EmptyText>
+      <MoveHistoryPanelContainer>
+        <MoveHistoryHeaderTitle>Move History</MoveHistoryHeaderTitle>
+        <EmptyStateContainer>
+          <EmptyStateIconDisplay>🎯</EmptyStateIconDisplay>
+          <EmptyStateTextMessage>
             No moves yet.<br />
             Make your first move to start!
-          </EmptyText>
-        </EmptyState>
-      </HistoryContainer>
+          </EmptyStateTextMessage>
+        </EmptyStateContainer>
+      </MoveHistoryPanelContainer>
     );
   }
 
   return (
-    <HistoryContainer>
-      <HistoryTitle>Move History ({moves.length})</HistoryTitle>
-      <MovesContainer>
+    <MoveHistoryPanelContainer>
+      <MoveHistoryHeaderTitle>Move History ({moves.length})</MoveHistoryHeaderTitle>
+      <ScrollableMovesListContainer>
         <AnimatePresence>
           {moves.map((move, index) => (
-            <MoveItem
+            <AnimatedMoveListItem
               key={`move-${index}-${move.x}-${move.y}`}
               isLatest={index === moves.length - 1}
               onClick={() => onMoveClick?.(index)}
@@ -230,26 +231,26 @@ export const MoveHistory: React.FC<MoveHistoryProps> = ({
                 boxShadow: "0 4px 12px rgba(0, 0, 0, 0.2)"
               }}
             >
-              <MoveInfo>
-                <MoveNumber>#{index + 1}</MoveNumber>
-                <PlayerIcon player={move.player}>
+              <MoveInfoLeftSection>
+                <MoveNumberBadge>#{index + 1}</MoveNumberBadge>
+                <SmallPlayerStone player={move.player}>
                   {move.player === Player.BLACK ? '●' : '○'}
-                </PlayerIcon>
-                <MovePosition>
+                </SmallPlayerStone>
+                <MoveCoordinateLabel>
                   {getCoordinateString(move.x, move.y)}
-                </MovePosition>
-              </MoveInfo>
+                </MoveCoordinateLabel>
+              </MoveInfoLeftSection>
               
-              <MoveStats>
-                <MoveTime>{formatTime(move.time_taken)}</MoveTime>
+              <MoveStatsRightSection>
+                <MoveTimingDisplay>{formatTime(move.time_taken)}</MoveTimingDisplay>
                 {move.positions_evaluated > 0 && (
-                  <AIStats>{formatPositions(move.positions_evaluated)} pos</AIStats>
+                  <AIPositionsEvaluated>{formatPositions(move.positions_evaluated)} pos</AIPositionsEvaluated>
                 )}
-              </MoveStats>
-            </MoveItem>
+              </MoveStatsRightSection>
+            </AnimatedMoveListItem>
           ))}
         </AnimatePresence>
-      </MovesContainer>
-    </HistoryContainer>
+      </ScrollableMovesListContainer>
+    </MoveHistoryPanelContainer>
   );
 };

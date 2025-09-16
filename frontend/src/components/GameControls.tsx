@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { motion } from 'framer-motion';
-import { Player, PlayerType, GameState } from '../types/game.ts';
+import { Player, PlayerType, GameState, Move } from '../types/game';
 
 interface GameControlsProps {
   currentPlayer: Player;
@@ -10,25 +10,29 @@ interface GameControlsProps {
   whitePlayerType: PlayerType;
   blackTime: number;
   whiteTime: number;
-  aiThinking: boolean;
-  positionsPerSecond: number;
+  moveStartTime: number | null;
+  moveHistory: Move[];
+  playerName: string;
+  aiName: string;
   onNewGame: () => void;
   onColorChoice?: (color: 'black' | 'white') => void;
 }
 
-const ControlsContainer = styled.div`
+const GameControlsSidebarContainer = styled.div`
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 20px;
+  padding: 24px;
   background: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(10px);
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  min-width: 280px;
+  min-width: 360px;
+  width: 100%;
+  min-height: 400px;
 `;
 
-const PlayerSection = styled(motion.div)<{ isActive: boolean; isAI: boolean }>`
+const AnimatedPlayerInfoCard = styled(motion.div)<{ isActive: boolean; isAI: boolean }>`
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -41,20 +45,20 @@ const PlayerSection = styled(motion.div)<{ isActive: boolean; isAI: boolean }>`
   transition: all 0.3s ease;
 `;
 
-const PlayerHeader = styled.div`
+const PlayerInfoHeaderRow = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 `;
 
-const PlayerInfo = styled.div`
+const PlayerNameWithIconSection = styled.div`
   display: flex;
   align-items: center;
   gap: 10px;
 `;
 
-const PlayerIcon = styled.div<{ player: Player }>`
+const CircularPlayerGamePiece = styled.div<{ player: Player }>`
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -72,20 +76,33 @@ const PlayerIcon = styled.div<{ player: Player }>`
     : '0 2px 4px rgba(0, 0, 0, 0.3), inset 1px 1px 2px rgba(0, 0, 0, 0.1)'};
 `;
 
-const PlayerName = styled.div`
+const PlayerNameDisplayText = styled.div`
   color: white;
-  font-weight: 600;
-  font-size: 16px;
+  font-weight: 700;
+  font-size: 18px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 `;
 
-const PlayerTypeText = styled.div`
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 12px;
+const PlayerRoleDisplayText = styled.div`
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 1px;
+  margin-bottom: 2px;
 `;
 
-const Timer = styled.div<{ isActive: boolean }>`
+
+const TimerDisplayContainer = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+`;
+
+const LargeActivePlayerTimer = styled.div<{ isActive: boolean }>`
   font-family: 'SF Mono', monospace;
   font-size: 18px;
   font-weight: bold;
@@ -93,63 +110,17 @@ const Timer = styled.div<{ isActive: boolean }>`
   text-align: right;
 `;
 
-const AIStatus = styled(motion.div)`
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 12px;
-  background: rgba(0, 123, 255, 0.1);
-  border-radius: 8px;
-  border: 1px solid rgba(0, 123, 255, 0.3);
-`;
-
-const AIStatusText = styled.div`
-  color: #007BFF;
-  font-size: 14px;
-  font-weight: 500;
-`;
-
-const AIMetrics = styled.div`
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 12px;
+const SmallLastMoveTimer = styled.div<{ isActive: boolean }>`
   font-family: 'SF Mono', monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: ${props => props.isActive ? 'rgba(255, 215, 0, 0.7)' : 'rgba(255, 255, 255, 0.5)'};
+  text-align: right;
+  white-space: nowrap;
 `;
 
-const ThinkingIndicator = styled(motion.div)`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #007BFF;
-  font-size: 14px;
-`;
 
-const ThinkingDots = styled.div`
-  display: flex;
-  gap: 4px;
-  
-  & > div {
-    width: 4px;
-    height: 4px;
-    background: #007BFF;
-    border-radius: 50%;
-    animation: thinkingPulse 1.4s infinite ease-in-out both;
-    
-    &:nth-child(1) { animation-delay: -0.32s; }
-    &:nth-child(2) { animation-delay: -0.16s; }
-    &:nth-child(3) { animation-delay: 0; }
-  }
-  
-  @keyframes thinkingPulse {
-    0%, 80%, 100% {
-      transform: scale(0);
-    }
-    40% {
-      transform: scale(1);
-    }
-  }
-`;
-
-const ColorChoiceSection = styled.div`
+const ColorChoiceInteractionArea = styled.div`
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -159,19 +130,19 @@ const ColorChoiceSection = styled.div`
   border: 1px solid rgba(255, 255, 255, 0.1);
 `;
 
-const ColorChoiceTitle = styled.div`
+const ColorChoiceInstructionText = styled.div`
   color: white;
   font-weight: 600;
   font-size: 16px;
   text-align: center;
 `;
 
-const ColorButtons = styled.div`
+const ColorChoiceButtonRow = styled.div`
   display: flex;
   gap: 12px;
 `;
 
-const ColorButton = styled(motion.button)<{ player: Player }>`
+const AnimatedColorChoiceButton = styled(motion.button)<{ player: Player }>`
   flex: 1;
   padding: 12px;
   border: none;
@@ -194,7 +165,7 @@ const ColorButton = styled(motion.button)<{ player: Player }>`
   }
 `;
 
-const NewGameButton = styled(motion.button)`
+const AnimatedNewGameButton = styled(motion.button)`
   padding: 12px 24px;
   background: linear-gradient(135deg, #28a745, #20c997);
   color: white;
@@ -223,50 +194,79 @@ export const GameControls: React.FC<GameControlsProps> = ({
   whitePlayerType,
   blackTime,
   whiteTime,
-  aiThinking,
-  positionsPerSecond,
+  moveStartTime,
+  moveHistory,
+  playerName,
+  aiName,
   onNewGame,
   onColorChoice
 }) => {
-  const formatPositionsPerSecond = (pps: number): string => {
-    if (pps >= 1000000) {
-      return `${(pps / 1000000).toFixed(1)}M pos/s`;
-    } else if (pps >= 1000) {
-      return `${(pps / 1000).toFixed(1)}K pos/s`;
-    } else {
-      return `${pps} pos/s`;
+  const [currentTime, setCurrentTime] = useState<number>(Date.now());
+  
+  // Update current time every 100ms for smooth timer updates
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 100);
+    
+    return () => clearInterval(interval);
+  }, []);
+  
+  // Get the last move time for a specific player
+  const getLastMoveTime = (player: Player): number => {
+    if (moveHistory.length === 0) return 0;
+    
+    // Find the most recent move by this player
+    for (let i = moveHistory.length - 1; i >= 0; i--) {
+      if (moveHistory[i].player === player) {
+        return moveHistory[i].time_taken;
+      }
     }
+    return 0;
+  };
+  
+  // Calculate real-time elapsed time for current player
+  const getCurrentPlayerTime = (baseTime: number, player: Player): number => {
+    const isCurrentPlayer = player === currentPlayer;
+    
+    if (!isCurrentPlayer || gameState !== GameState.RUNNING || !moveStartTime) {
+      return baseTime;
+    }
+    
+    // Calculate elapsed time since move started (moveStartTime is in seconds, convert to milliseconds)
+    const elapsedSeconds = (currentTime - (moveStartTime * 1000)) / 1000;
+    return Math.max(baseTime, baseTime + elapsedSeconds);
   };
 
   return (
-    <ControlsContainer>
+    <GameControlsSidebarContainer>
       {gameState === GameState.PLAYER_CHOICE && onColorChoice && (
-        <ColorChoiceSection>
-          <ColorChoiceTitle>Choose Your Color</ColorChoiceTitle>
-          <ColorButtons>
-            <ColorButton
+        <ColorChoiceInteractionArea>
+          <ColorChoiceInstructionText>Choose Your Color</ColorChoiceInstructionText>
+          <ColorChoiceButtonRow>
+            <AnimatedColorChoiceButton
               player={Player.BLACK}
               onClick={() => onColorChoice('black')}
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
             >
-              <PlayerIcon player={Player.BLACK}>●</PlayerIcon>
+              <CircularPlayerGamePiece player={Player.BLACK}>●</CircularPlayerGamePiece>
               Black (First)
-            </ColorButton>
-            <ColorButton
+            </AnimatedColorChoiceButton>
+            <AnimatedColorChoiceButton
               player={Player.WHITE}
               onClick={() => onColorChoice('white')}
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
             >
-              <PlayerIcon player={Player.WHITE}>○</PlayerIcon>
+              <CircularPlayerGamePiece player={Player.WHITE}>○</CircularPlayerGamePiece>
               White (Second)
-            </ColorButton>
-          </ColorButtons>
-        </ColorChoiceSection>
+            </AnimatedColorChoiceButton>
+          </ColorChoiceButtonRow>
+        </ColorChoiceInteractionArea>
       )}
 
-      <PlayerSection
+      <AnimatedPlayerInfoCard
         isActive={currentPlayer === Player.BLACK && gameState === GameState.RUNNING}
         isAI={blackPlayerType === PlayerType.AI}
         animate={{
@@ -275,41 +275,27 @@ export const GameControls: React.FC<GameControlsProps> = ({
             : '0 0 0px rgba(255, 215, 0, 0)'
         }}
       >
-        <PlayerHeader>
-          <PlayerInfo>
-            <PlayerIcon player={Player.BLACK}>●</PlayerIcon>
+        <PlayerInfoHeaderRow>
+          <PlayerNameWithIconSection>
+            <CircularPlayerGamePiece player={Player.BLACK}>●</CircularPlayerGamePiece>
             <div>
-              <PlayerName>Black</PlayerName>
-              <PlayerTypeText>{blackPlayerType}</PlayerTypeText>
+              <PlayerRoleDisplayText>Black Player</PlayerRoleDisplayText>
+              <PlayerNameDisplayText>{blackPlayerType === PlayerType.HUMAN ? playerName : aiName}</PlayerNameDisplayText>
             </div>
-          </PlayerInfo>
-          <Timer isActive={currentPlayer === Player.BLACK && gameState === GameState.RUNNING}>
-            {formatTime(blackTime)}
-          </Timer>
-        </PlayerHeader>
+          </PlayerNameWithIconSection>
+          <TimerDisplayContainer>
+            <LargeActivePlayerTimer isActive={currentPlayer === Player.BLACK && gameState === GameState.RUNNING}>
+              {formatTime(getCurrentPlayerTime(blackTime, Player.BLACK))}
+            </LargeActivePlayerTimer>
+            <SmallLastMoveTimer isActive={currentPlayer === Player.BLACK && gameState === GameState.RUNNING}>
+              Last: {formatTime(getLastMoveTime(Player.BLACK))}
+            </SmallLastMoveTimer>
+          </TimerDisplayContainer>
+        </PlayerInfoHeaderRow>
         
-        {blackPlayerType === PlayerType.AI && aiThinking && currentPlayer === Player.BLACK && (
-          <AIStatus
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-          >
-            <ThinkingIndicator>
-              <span>AI is thinking</span>
-              <ThinkingDots>
-                <div></div>
-                <div></div>
-                <div></div>
-              </ThinkingDots>
-            </ThinkingIndicator>
-            {positionsPerSecond > 0 && (
-              <AIMetrics>{formatPositionsPerSecond(positionsPerSecond)}</AIMetrics>
-            )}
-          </AIStatus>
-        )}
-      </PlayerSection>
+      </AnimatedPlayerInfoCard>
 
-      <PlayerSection
+      <AnimatedPlayerInfoCard
         isActive={currentPlayer === Player.WHITE && gameState === GameState.RUNNING}
         isAI={whitePlayerType === PlayerType.AI}
         animate={{
@@ -318,47 +304,33 @@ export const GameControls: React.FC<GameControlsProps> = ({
             : '0 0 0px rgba(255, 215, 0, 0)'
         }}
       >
-        <PlayerHeader>
-          <PlayerInfo>
-            <PlayerIcon player={Player.WHITE}>○</PlayerIcon>
+        <PlayerInfoHeaderRow>
+          <PlayerNameWithIconSection>
+            <CircularPlayerGamePiece player={Player.WHITE}>○</CircularPlayerGamePiece>
             <div>
-              <PlayerName>White</PlayerName>
-              <PlayerTypeText>{whitePlayerType}</PlayerTypeText>
+              <PlayerRoleDisplayText>White Player</PlayerRoleDisplayText>
+              <PlayerNameDisplayText>{whitePlayerType === PlayerType.HUMAN ? playerName : aiName}</PlayerNameDisplayText>
             </div>
-          </PlayerInfo>
-          <Timer isActive={currentPlayer === Player.WHITE && gameState === GameState.RUNNING}>
-            {formatTime(whiteTime)}
-          </Timer>
-        </PlayerHeader>
+          </PlayerNameWithIconSection>
+          <TimerDisplayContainer>
+            <LargeActivePlayerTimer isActive={currentPlayer === Player.WHITE && gameState === GameState.RUNNING}>
+              {formatTime(getCurrentPlayerTime(whiteTime, Player.WHITE))}
+            </LargeActivePlayerTimer>
+            <SmallLastMoveTimer isActive={currentPlayer === Player.WHITE && gameState === GameState.RUNNING}>
+              Last: {formatTime(getLastMoveTime(Player.WHITE))}
+            </SmallLastMoveTimer>
+          </TimerDisplayContainer>
+        </PlayerInfoHeaderRow>
         
-        {whitePlayerType === PlayerType.AI && aiThinking && currentPlayer === Player.WHITE && (
-          <AIStatus
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-          >
-            <ThinkingIndicator>
-              <span>AI is thinking</span>
-              <ThinkingDots>
-                <div></div>
-                <div></div>
-                <div></div>
-              </ThinkingDots>
-            </ThinkingIndicator>
-            {positionsPerSecond > 0 && (
-              <AIMetrics>{formatPositionsPerSecond(positionsPerSecond)}</AIMetrics>
-            )}
-          </AIStatus>
-        )}
-      </PlayerSection>
+      </AnimatedPlayerInfoCard>
 
-      <NewGameButton
+      <AnimatedNewGameButton
         onClick={onNewGame}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
       >
         New Game
-      </NewGameButton>
-    </ControlsContainer>
+      </AnimatedNewGameButton>
+    </GameControlsSidebarContainer>
   );
 };

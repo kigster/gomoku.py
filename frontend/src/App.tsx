@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import styled from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GameBoard } from './components/GameBoard.tsx';
-import { GameControls } from './components/GameControls.tsx';
-import { MoveHistory } from './components/MoveHistory.tsx';
-import { PlayerSetup } from './components/PlayerSetup.tsx';
-import { GameAPI, handleApiError } from './services/api.ts';
+import { GameBoard } from './components/GameBoard';
+import { GameControls } from './components/GameControls';
+import { MoveHistory } from './components/MoveHistory';
+import { PlayerSetup } from './components/PlayerSetup';
+import { GameAPI, handleApiError } from './services/api';
 import {
   GameSession,
   GameState,
@@ -14,17 +14,14 @@ import {
   GameConfig,
   MoveRequest,
   Difficulty,
-  PlayerSetup as PlayerSetupType
-} from './types/game.ts';
+  PlayerSetup as PlayerSetupType,
+  GameMode
+} from './types/game';
 
-const AppContainer = styled.div`
+const FullScreenGameContainer = styled.div`
   min-height: 100vh;
   position: relative;
   overflow: hidden;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   
   &::before {
     content: '';
@@ -33,9 +30,7 @@ const AppContainer = styled.div`
     left: 0;
     right: 0;
     bottom: 0;
-    background: linear-gradient(45deg, #667eea, #764ba2, #f093fb, #f5576c, #4facfe, #00f2fe);
-    background-size: 400% 400%;
-    animation: lavaLamp 8s ease-in-out infinite;
+    background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
     z-index: -2;
   }
   
@@ -47,115 +42,163 @@ const AppContainer = styled.div`
     right: 0;
     bottom: 0;
     background: 
-      radial-gradient(circle at 20% 80%, rgba(120, 119, 198, 0.3) 0%, transparent 50%),
-      radial-gradient(circle at 80% 20%, rgba(255, 118, 117, 0.3) 0%, transparent 50%),
-      radial-gradient(circle at 40% 40%, rgba(255, 201, 102, 0.3) 0%, transparent 50%);
-    animation: lavaBlobs 12s ease-in-out infinite;
+      radial-gradient(circle at 20% 80%, rgba(30, 60, 114, 0.15) 0%, transparent 50%),
+      radial-gradient(circle at 80% 20%, rgba(79, 70, 229, 0.1) 0%, transparent 50%),
+      radial-gradient(circle at 40% 40%, rgba(16, 185, 129, 0.08) 0%, transparent 50%);
     z-index: -1;
   }
   
-  @keyframes lavaLamp {
-    0%, 100% {
-      background-position: 0% 50%;
-    }
-    50% {
-      background-position: 100% 50%;
-    }
-  }
-  
-  @keyframes lavaBlobs {
-    0%, 100% {
-      transform: translate(0, 0) scale(1);
-      opacity: 0.6;
-    }
-    33% {
-      transform: translate(30px, -30px) scale(1.1);
-      opacity: 0.8;
-    }
-    66% {
-      transform: translate(-20px, 20px) scale(0.9);
-      opacity: 0.7;
-    }
-  }
 `;
 
-const Header = styled(motion.header)`
-  text-align: center;
-  margin-bottom: 30px;
-  color: white;
+const FixedTopNavigationBar = styled.header`
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 80px;
+  background: rgba(26, 26, 46, 0.95);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px);
 `;
 
-const Title = styled.h1`
-  font-size: 3rem;
+
+const NavigationLeftSection = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 20px;
+`;
+
+const GomokuTitleText = styled.h1`
+  font-size: 1.8rem;
   font-weight: 700;
   margin: 0;
   background: linear-gradient(135deg, #FFD700, #FFA500);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-  text-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 `;
 
-const Subtitle = styled.p`
-  font-size: 1.2rem;
-  margin: 10px 0 0 0;
-  opacity: 0.9;
-  font-weight: 300;
+const GameDescriptionText = styled.span`
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 600;
 `;
 
-const GameContainer = styled.div`
+const NavigationRightSection = styled.div`
+  display: flex;
+  font-weight: 600;
+  align-items: center;
+  gap: 20px;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.8);
+`;
+
+const HeaderCenterNotificationZone = styled.div`
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-100%, -10%);
+  z-index: 1001;
+  pointer-events: none;
+  
+  /* Ensure this doesn't affect layout */
+  width: 200px;
+  height: 40px;
+  overflow: visible;
+  
+  > * {
+    pointer-events: auto;
+  }
+`;
+
+const ScrollableMainContentArea = styled.div`
+  margin-top: 80px;
+  min-height: calc(100vh - 80px);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+`;
+
+const ResponsiveThreeColumnGrid = styled.div`
   display: grid;
-  grid-template-columns: 300px 1fr 300px;
+  grid-template-columns: 400px 1fr 600px;
   gap: 30px;
-  max-width: 1400px;
+  max-width: 1900px;
   width: 100%;
   align-items: start;
   
-  @media (max-width: 1200px) {
+  @media (max-width: 1700px) {
     grid-template-columns: 1fr;
     justify-items: center;
     gap: 20px;
   }
 `;
 
-const LeftPanel = styled.div`
+const LeftSidePlayerControlsPanel = styled.div`
   display: flex;
   flex-direction: column;
   gap: 20px;
+  align-self: start;
+  position: sticky;
+  top: 110px;
   
-  @media (max-width: 1200px) {
+  @media (max-width: 1700px) {
     order: 2;
+    position: static;
   }
 `;
 
-const RightPanel = styled.div`
+const RightSideMoveHistoryPanel = styled.div`
   display: flex;
   flex-direction: column;
   gap: 20px;
+  align-self: start;
+  position: sticky;
+  top: 110px;
   
-  @media (max-width: 1200px) {
+  @media (max-width: 1700px) {
     order: 3;
+    position: static;
   }
 `;
 
-const BoardPanel = styled.div`
+const CenterGameBoardContainer = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 20px;
+  align-self: start;
+  position: relative;
   
-  @media (max-width: 1200px) {
+  @media (max-width: 1700px) {
     order: 1;
   }
 `;
 
-const StatusMessage = styled(motion.div)<{ type: 'info' | 'success' | 'error' | 'warning' }>`
-  padding: 16px 24px;
-  border-radius: 12px;
+const FloatingStatusMessage = styled(motion.div)<{ type: 'info' | 'success' | 'error' | 'warning' }>`
+  padding: 12px 20px;
+  border-radius: 8px;
   font-weight: 500;
   text-align: center;
   backdrop-filter: blur(10px);
   border: 1px solid;
+  font-size: 0.9rem;
+  max-width: 400px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   
   ${props => {
     switch (props.type) {
@@ -179,15 +222,15 @@ const StatusMessage = styled(motion.div)<{ type: 'info' | 'success' | 'error' | 
         `;
       default:
         return `
-          background: rgba(0, 123, 255, 0.1);
-          border-color: rgba(0, 123, 255, 0.3);
-          color: #007bff;
+          background: rgba(255, 193, 7, 0.1);
+          border-color: rgba(255, 193, 7, 0.3);
+          color: #ffc107;
         `;
     }
   }}
 `;
 
-const GameResult = styled(motion.div)<{ winner: Player | null }>`
+const AnimatedGameOverBanner = styled(motion.div)<{ winner: Player | null }>`
   padding: 24px;
   border-radius: 16px;
   text-align: center;
@@ -198,16 +241,16 @@ const GameResult = styled(motion.div)<{ winner: Player | null }>`
   
   ${props => {
     if (props.winner === null) {
-      return `
-        background: rgba(108, 117, 125, 0.2);
-        border-color: rgba(108, 117, 125, 0.4);
-        color: #6c757d;
+      return ` 
+        background: rgba(108, 117, 125, 0.5);
+        border-color: rgba(108, 117, 125, 0.8);
+        color: #FFEC12;
       `;
     } else if (props.winner === Player.BLACK) {
       return `
-        background: rgba(52, 58, 64, 0.2);
-        border-color: rgba(52, 58, 64, 0.4);
-        color: #343a40;
+        background: rgba(52, 58, 64, 0.6);
+        border-color: rgba(52, 58, 64, 0.8);
+        color: #71FF33;
       `;
     } else {
       return `
@@ -219,22 +262,55 @@ const GameResult = styled(motion.div)<{ winner: Player | null }>`
   }}
 `;
 
-const LoadingSpinner = styled(motion.div)`
-  width: 50px;
-  height: 50px;
-  border: 3px solid rgba(255, 255, 255, 0.3);
-  border-top: 3px solid white;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin: 20px auto;
+
+const AIThinkingProgressIndicator = styled(motion.div)`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #FFD700;
+  font-size: 16px;
+  font-weight: 600;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.3);
+  padding: 8px 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 215, 0, 0.3);
+  backdrop-filter: blur(10px);
+  width: 300px;
+  max-width: 300px;
+`;
+
+const PulsingThinkingDots = styled.div`
+  display: flex;
+  gap: 4px;
   
-  @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+  & > div {
+    width: 6px;
+    height: 6px;
+    background: #FFD700;
+    border-radius: 50%;
+    animation: headerThinkingPulse 1.2s infinite ease-in-out both;
+    box-shadow: 0 0 6px rgba(255, 215, 0, 0.8);
+    
+    &:nth-child(1) { animation-delay: -0.24s; }
+    &:nth-child(2) { animation-delay: -0.12s; }
+    &:nth-child(3) { animation-delay: 0; }
+  }
+  
+  @keyframes headerThinkingPulse {
+    0%, 80%, 100% {
+      transform: scale(0.3);
+      opacity: 0.4;
+    }
+    40% {
+      transform: scale(1.2);
+      opacity: 1;
+    }
   }
 `;
 
-const ExportButton = styled(motion.button)`
+const AnimatedExportDataButton = styled(motion.button)`
   margin-top: 15px;
   padding: 12px 24px;
   border: none;
@@ -252,15 +328,51 @@ const ExportButton = styled(motion.button)`
   }
 `;
 
+// List of iconic AI names from sci-fi
+const AI_NAMES = [
+  'HAL 9000',
+  'Data',
+  'WALL-E',
+  'R2-D2',
+  'C-3PO',
+  'KITT',
+  'GLaDOS',
+  'Cortana',
+  'JARVIS',
+  'Marvin',
+  'Bishop',
+  'Robby',
+  'Johnny 5',
+  'VIKI',
+  'Roy Batty',
+  'Bender',
+  'TARS',
+  'Ash',
+  'Ultron',
+  'Samantha'
+];
+
+// Function to get a random AI name
+const getRandomAIName = (): string => {
+  const randomIndex = Math.floor(Math.random() * AI_NAMES.length);
+  return AI_NAMES[randomIndex];
+};
+
+// Function to get multiple different random AI names
+const getRandomAINames = (count: number): string[] => {
+  const shuffled = [...AI_NAMES].sort(() => 0.5 - Math.random());
+  return shuffled.slice(0, count);
+};
+
 const defaultConfig: GameConfig = {
-  board_size: 15,
+  board_size: 19,
   black_player_type: PlayerType.HUMAN,
   white_player_type: PlayerType.AI,
   ai_max_depth: 2,
   ai_timeout: 60.0,
   player_name: "Player",
-  ai_name: "AI Master",
-  difficulty: Difficulty.EASY
+  ai_name: getRandomAIName(),
+  difficulty: Difficulty.HARD
 };
 
 function App() {
@@ -270,6 +382,23 @@ function App() {
     text: string;
     type: 'info' | 'success' | 'error' | 'warning';
   } | null>(null);
+  const [showAIIndicator, setShowAIIndicator] = useState(false);
+
+  // Manage AI indicator visibility with minimum display time
+  useEffect(() => {
+    const shouldShow = gameSession?.ai_thinking || (gameSession?.positions_per_second && gameSession.positions_per_second > 0);
+    
+    if (shouldShow && !showAIIndicator) {
+      setShowAIIndicator(true);
+    } else if (!shouldShow && showAIIndicator) {
+      // Add a small delay before hiding to ensure visibility
+      const timer = setTimeout(() => {
+        setShowAIIndicator(false);
+      }, 500); // Show for at least 500ms
+      
+      return () => clearTimeout(timer);
+    }
+  }, [gameSession?.ai_thinking, gameSession?.positions_per_second, showAIIndicator]);
 
   // Status polling for AI moves
   useEffect(() => {
@@ -319,9 +448,32 @@ function App() {
 
     setLoading(true);
     try {
-      const response = await GameAPI.setupPlayer(gameSession.session_id, setup);
+      // For now, just configure based on the first mode (Human vs AI)
+      // We'll extend the backend later to handle all modes properly
+      let playerName = setup.player_name || 'Player';
+      
+      if (setup.game_mode === GameMode.HUMAN_VS_HUMAN) {
+        playerName = setup.player_name || 'Player 1';
+      } else if (setup.game_mode === GameMode.AI_VS_AI) {
+        const aiNames = getRandomAINames(2);
+        playerName = aiNames[0];
+      }
+      
+      const response = await GameAPI.setupPlayer(gameSession.session_id, {
+        game_mode: setup.game_mode,
+        player_name: playerName,
+        player2_name: setup.player2_name,
+        difficulty: setup.difficulty
+      });
+      
       setGameSession(response.game_session);
-      showMessage(response.message, 'success');
+      
+      showMessage(
+        setup.game_mode === GameMode.AI_VS_AI 
+          ? `Watching ${playerName} vs AI` 
+          : 'Game configured successfully!', 
+        'success'
+      );
     } catch (error) {
       showMessage(handleApiError(error), 'error');
     } finally {
@@ -462,39 +614,64 @@ function App() {
   }, [gameSession, showMessage]);
 
   return (
-    <AppContainer>
-      <Header
-        initial={{ opacity: 0, y: -50 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8 }}
-      >
-        <Title>Gomoku</Title>
-        <Subtitle>Strategic Board Game with AI</Subtitle>
-      </Header>
+    <FullScreenGameContainer>
+      <FixedTopNavigationBar>
+        <NavigationLeftSection>
+          <GomokuTitleText>Gomoku</GomokuTitleText>
+          <GameDescriptionText>Strategic Board Game with AI</GameDescriptionText>
+        </NavigationLeftSection>
+        
+        <HeaderCenterNotificationZone>
+          <AnimatePresence>
+            {statusMessage && !gameSession?.ai_thinking && (
+              <FloatingStatusMessage
+                type={statusMessage.type}
+                initial={{ opacity: 0, y: -20, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -20, scale: 0.9 }}
+                transition={{ duration: 0.3 }}
+              >
+                {statusMessage.text}
+              </FloatingStatusMessage>
+            )}
+            {showAIIndicator && (
+              <AIThinkingProgressIndicator
+                initial={{ opacity: 1, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.3 }}
+              >
+                <span>{gameSession?.ai_thinking ? 'AI is thinking' : 'AI evaluating positions'}</span>
+                <PulsingThinkingDots>
+                  <div></div>
+                  <div></div>
+                  <div></div>
+                </PulsingThinkingDots>
+                {gameSession?.positions_per_second && gameSession.positions_per_second > 0 && (
+                  <span style={{ marginLeft: '8px', fontSize: '14px', opacity: 0.9 }}>
+                    ({(gameSession.positions_per_second / 1000).toFixed(1)}K pos/s)
+                  </span>
+                )}
+              </AIThinkingProgressIndicator>
+            )}
+          </AnimatePresence>
+        </HeaderCenterNotificationZone>
+        
+        <NavigationRightSection>
+          <div>© 2025 Konstantin Gredeskoul</div>
+          <div>Version 1.2.0</div>
+        </NavigationRightSection>
+      </FixedTopNavigationBar>
 
-      <AnimatePresence>
-        {statusMessage && (
-          <StatusMessage
-            type={statusMessage.type}
-            initial={{ opacity: 0, y: -20, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.9 }}
-            transition={{ duration: 0.3 }}
-          >
-            {statusMessage.text}
-          </StatusMessage>
-        )}
-      </AnimatePresence>
-
-      {loading && <LoadingSpinner />}
+      <ScrollableMainContentArea>
 
       {gameSession && gameSession.game_state === GameState.PLAYER_SETUP && (
         <PlayerSetup onSetup={setupPlayer} loading={loading} />
       )}
 
       {gameSession && gameSession.game_state !== GameState.PLAYER_SETUP && (
-        <GameContainer>
-          <LeftPanel>
+        <ResponsiveThreeColumnGrid>
+          <LeftSidePlayerControlsPanel>
             <GameControls
               currentPlayer={gameSession.current_player}
               gameState={gameSession.game_state}
@@ -502,18 +679,23 @@ function App() {
               whitePlayerType={gameSession.config.white_player_type}
               blackTime={gameSession.black_time_total}
               whiteTime={gameSession.white_time_total}
-              aiThinking={gameSession.ai_thinking}
-              positionsPerSecond={gameSession.positions_per_second}
+              moveStartTime={gameSession.move_start_time}
+              moveHistory={gameSession.move_history}
+              playerName={gameSession.config.player_name}
+              aiName={gameSession.config.ai_name}
               onNewGame={createNewGame}
               onColorChoice={gameSession.game_state === GameState.PLAYER_CHOICE ? startGame : undefined}
             />
-          </LeftPanel>
+          </LeftSidePlayerControlsPanel>
 
-          <BoardPanel>
+          <CenterGameBoardContainer>
             <GameBoard
               board={gameSession.board}
               onCellClick={makeMove}
               lastMove={gameSession.last_move}
+              moveHistory={gameSession.move_history}
+              blackPlayerType={gameSession.config.black_player_type}
+              whitePlayerType={gameSession.config.white_player_type}
               isInteractive={
                 gameSession.game_state === GameState.RUNNING && 
                 !gameSession.ai_thinking &&
@@ -525,7 +707,7 @@ function App() {
 
             <AnimatePresence>
               {isGameFinished && (
-                <GameResult
+                <AnimatedGameOverBanner
                   winner={gameSession.winner}
                   initial={{ opacity: 0, scale: 0.8, y: 20 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -533,7 +715,7 @@ function App() {
                   transition={{ duration: 0.5, delay: 0.2 }}
                 >
                   {getGameResultMessage()}
-                  <ExportButton
+                  <AnimatedExportDataButton
                     onClick={exportGameData}
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
@@ -542,18 +724,19 @@ function App() {
                     transition={{ delay: 0.8 }}
                   >
                     📊 Export Game Data
-                  </ExportButton>
-                </GameResult>
+                  </AnimatedExportDataButton>
+                </AnimatedGameOverBanner>
               )}
             </AnimatePresence>
-          </BoardPanel>
+          </CenterGameBoardContainer>
 
-          <RightPanel>
+          <RightSideMoveHistoryPanel>
             <MoveHistory moves={gameSession.move_history} />
-          </RightPanel>
-        </GameContainer>
+          </RightSideMoveHistoryPanel>
+        </ResponsiveThreeColumnGrid>
       )}
-    </AppContainer>
+      </ScrollableMainContentArea>
+    </FullScreenGameContainer>
   );
 }
 

@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { motion } from 'framer-motion';
-import { Difficulty, PlayerSetup as PlayerSetupType } from '../types/game.ts';
+import { Difficulty, PlayerSetup as PlayerSetupType, GameMode } from '../types/game';
+import { getPlayerName, savePlayerName } from '../utils/cookies';
 
-const SetupContainer = styled(motion.div)`
+const PlayerSetupFormContainer = styled(motion.div)`
   background: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(15px);
   border-radius: 20px;
@@ -14,7 +15,7 @@ const SetupContainer = styled(motion.div)`
   text-align: center;
 `;
 
-const Title = styled.h2`
+const WelcomeHeaderTitle = styled.h2`
   color: white;
   font-size: 2rem;
   font-weight: 600;
@@ -25,12 +26,12 @@ const Title = styled.h2`
   background-clip: text;
 `;
 
-const FormGroup = styled.div`
+const FormFieldGroupContainer = styled.div`
   margin-bottom: 25px;
   text-align: left;
 `;
 
-const Label = styled.label`
+const FormFieldLabel = styled.label`
   display: block;
   color: white;
   font-size: 1.1rem;
@@ -38,7 +39,7 @@ const Label = styled.label`
   margin-bottom: 10px;
 `;
 
-const Input = styled.input`
+const PlayerNameInputField = styled.input`
   width: 100%;
   padding: 15px 20px;
   border: 2px solid rgba(255, 255, 255, 0.2);
@@ -60,14 +61,14 @@ const Input = styled.input`
   }
 `;
 
-const DifficultyGrid = styled.div`
+const DifficultyButtonGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 15px;
   margin-top: 10px;
 `;
 
-const DifficultyButton = styled(motion.button)<{ selected: boolean }>`
+const SelectableDifficultyButton = styled(motion.button)<{ selected: boolean }>`
   padding: 15px 20px;
   border: 2px solid ${props => props.selected ? '#FFD700' : 'rgba(255, 255, 255, 0.2)'};
   border-radius: 12px;
@@ -86,17 +87,17 @@ const DifficultyButton = styled(motion.button)<{ selected: boolean }>`
   }
 `;
 
-const DifficultyLabel = styled.div`
+const DifficultyLevelName = styled.div`
   font-weight: 600;
   margin-bottom: 5px;
 `;
 
-const DifficultySubtext = styled.div`
+const DifficultyDescription = styled.div`
   font-size: 0.8rem;
   opacity: 0.8;
 `;
 
-const StartButton = styled(motion.button)`
+const AnimatedStartGameButton = styled(motion.button)`
   width: 100%;
   padding: 18px 30px;
   border: none;
@@ -132,47 +133,146 @@ const difficultyInfo = {
   [Difficulty.HARD]: { label: 'Hard', subtext: 'Deep thinking' }
 };
 
+const gameModeInfo = {
+  [GameMode.HUMAN_VS_AI]: { label: 'Human vs AI', subtext: 'Challenge the computer' },
+  [GameMode.HUMAN_VS_HUMAN]: { label: 'Human vs Human', subtext: 'Play with a friend' },
+  [GameMode.AI_VS_AI]: { label: 'AI vs AI', subtext: 'Watch AIs compete' }
+};
+
+
+
 export const PlayerSetup: React.FC<PlayerSetupProps> = ({ onSetup, loading = false }) => {
+  const [gameMode, setGameMode] = useState<GameMode>(GameMode.HUMAN_VS_AI);
   const [playerName, setPlayerName] = useState('');
-  const [difficulty, setDifficulty] = useState<Difficulty>(Difficulty.EASY);
+  const [player2Name, setPlayer2Name] = useState('');
+  const [difficulty, setDifficulty] = useState<Difficulty>(Difficulty.HARD);
+  const [step, setStep] = useState(1); // 1: game mode, 2: player names/difficulty
+  
+  useEffect(() => {
+    // Load saved player name from cookie
+    setPlayerName(getPlayerName());
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (playerName.trim()) {
-      onSetup({
-        player_name: playerName.trim(),
-        difficulty
-      });
+    
+    // Save human player names to cookies
+    if (gameMode === GameMode.HUMAN_VS_AI || gameMode === GameMode.HUMAN_VS_HUMAN) {
+      if (playerName.trim()) {
+        savePlayerName(playerName.trim());
+      }
     }
+    
+    const setup: PlayerSetupType = {
+      game_mode: gameMode,
+      difficulty
+    };
+    
+    // Add player names based on game mode
+    if (gameMode === GameMode.HUMAN_VS_AI) {
+      setup.player_name = playerName.trim();
+    } else if (gameMode === GameMode.HUMAN_VS_HUMAN) {
+      setup.player_name = playerName.trim();
+      setup.player2_name = player2Name.trim();
+    }
+    
+    onSetup(setup);
+  };
+  
+  const canProceed = () => {
+    if (gameMode === GameMode.AI_VS_AI) return true;
+    if (gameMode === GameMode.HUMAN_VS_AI) return playerName.trim().length > 0;
+    if (gameMode === GameMode.HUMAN_VS_HUMAN) return playerName.trim().length > 0 && player2Name.trim().length > 0;
+    return false;
+  };
+  
+  const handleModeSelection = (mode: GameMode) => {
+    setGameMode(mode);
+    setStep(2);
+  };
+  
+  const goBack = () => {
+    setStep(1);
   };
 
+  if (step === 1) {
+    return (
+      <PlayerSetupFormContainer
+        initial={{ opacity: 0, scale: 0.9, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.5 }}
+      >
+        <WelcomeHeaderTitle>Welcome to Gomoku!</WelcomeHeaderTitle>
+        <FormFieldGroupContainer>
+          <FormFieldLabel>Choose Game Mode</FormFieldLabel>
+          <DifficultyButtonGrid>
+            {Object.values(GameMode).map((mode) => (
+              <SelectableDifficultyButton
+                key={mode}
+                selected={false}
+                onClick={() => handleModeSelection(mode)}
+                type="button"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+              >
+                <DifficultyLevelName>{gameModeInfo[mode].label}</DifficultyLevelName>
+                <DifficultyDescription>{gameModeInfo[mode].subtext}</DifficultyDescription>
+              </SelectableDifficultyButton>
+            ))}
+          </DifficultyButtonGrid>
+        </FormFieldGroupContainer>
+      </PlayerSetupFormContainer>
+    );
+  }
+
   return (
-    <SetupContainer
+    <PlayerSetupFormContainer
       initial={{ opacity: 0, scale: 0.9, y: 20 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={{ duration: 0.5 }}
     >
-      <Title>Welcome to Gomoku!</Title>
+      <WelcomeHeaderTitle>
+        {gameModeInfo[gameMode].label}
+      </WelcomeHeaderTitle>
       
       <form onSubmit={handleSubmit}>
-        <FormGroup>
-          <Label htmlFor="playerName">Your Name</Label>
-          <Input
-            id="playerName"
-            type="text"
-            value={playerName}
-            onChange={(e) => setPlayerName(e.target.value)}
-            placeholder="Enter your name..."
-            required
-            maxLength={20}
-          />
-        </FormGroup>
+        {gameMode !== GameMode.AI_VS_AI && (
+          <FormFieldGroupContainer>
+            <FormFieldLabel htmlFor="playerName">
+              {gameMode === GameMode.HUMAN_VS_HUMAN ? 'Player 1 Name' : 'Your Name'}
+            </FormFieldLabel>
+            <PlayerNameInputField
+              id="playerName"
+              type="text"
+              value={playerName}
+              onChange={(e) => setPlayerName(e.target.value)}
+              placeholder="Enter name..."
+              required
+              maxLength={20}
+            />
+          </FormFieldGroupContainer>
+        )}
 
-        <FormGroup>
-          <Label>Difficulty Level</Label>
-          <DifficultyGrid>
+        {gameMode === GameMode.HUMAN_VS_HUMAN && (
+          <FormFieldGroupContainer>
+            <FormFieldLabel htmlFor="player2Name">Player 2 Name</FormFieldLabel>
+            <PlayerNameInputField
+              id="player2Name"
+              type="text"
+              value={player2Name}
+              onChange={(e) => setPlayer2Name(e.target.value)}
+              placeholder="Enter player 2 name..."
+              required
+              maxLength={20}
+            />
+          </FormFieldGroupContainer>
+        )}
+
+        <FormFieldGroupContainer>
+          <FormFieldLabel>Difficulty Level</FormFieldLabel>
+          <DifficultyButtonGrid>
             {Object.values(Difficulty).map((diff) => (
-              <DifficultyButton
+              <SelectableDifficultyButton
                 key={diff}
                 selected={difficulty === diff}
                 onClick={() => setDifficulty(diff)}
@@ -180,22 +280,40 @@ export const PlayerSetup: React.FC<PlayerSetupProps> = ({ onSetup, loading = fal
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
               >
-                <DifficultyLabel>{difficultyInfo[diff].label}</DifficultyLabel>
-                <DifficultySubtext>{difficultyInfo[diff].subtext}</DifficultySubtext>
-              </DifficultyButton>
+                <DifficultyLevelName>{difficultyInfo[diff].label}</DifficultyLevelName>
+                <DifficultyDescription>{difficultyInfo[diff].subtext}</DifficultyDescription>
+              </SelectableDifficultyButton>
             ))}
-          </DifficultyGrid>
-        </FormGroup>
+          </DifficultyButtonGrid>
+        </FormFieldGroupContainer>
 
-        <StartButton
-          type="submit"
-          disabled={!playerName.trim() || loading}
-          whileHover={{ scale: loading ? 1 : 1.02 }}
-          whileTap={{ scale: loading ? 1 : 0.98 }}
-        >
-          {loading ? 'Setting up...' : 'Start Game'}
-        </StartButton>
+        <div style={{ display: 'flex', gap: '12px' }}>
+          <AnimatedStartGameButton
+            type="button"
+            onClick={goBack}
+            disabled={loading}
+            whileHover={{ scale: loading ? 1 : 1.02 }}
+            whileTap={{ scale: loading ? 1 : 0.98 }}
+            style={{ 
+              background: 'linear-gradient(135deg, #6c757d, #495057)',
+              flex: '0 0 auto',
+              width: 'auto',
+              padding: '12px 20px'
+            }}
+          >
+            Back
+          </AnimatedStartGameButton>
+          <AnimatedStartGameButton
+            type="submit"
+            disabled={!canProceed() || loading}
+            whileHover={{ scale: loading ? 1 : 1.02 }}
+            whileTap={{ scale: loading ? 1 : 0.98 }}
+            style={{ flex: '1' }}
+          >
+            {loading ? 'Setting up...' : 'Start Game'}
+          </AnimatedStartGameButton>
+        </div>
       </form>
-    </SetupContainer>
+    </PlayerSetupFormContainer>
   );
 };

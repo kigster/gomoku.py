@@ -60,8 +60,16 @@ export interface GameSession {
   ai_thinking: boolean;
 }
 
+export enum GameMode {
+  HUMAN_VS_AI = 'human_vs_ai',
+  HUMAN_VS_HUMAN = 'human_vs_human',
+  AI_VS_AI = 'ai_vs_ai'
+}
+
 export interface PlayerSetup {
-  player_name: string;
+  game_mode: GameMode;
+  player_name?: string;
+  player2_name?: string;
   difficulty: Difficulty;
 }
 

@@ -86,7 +86,9 @@ export class GameAPI {
     game_session: GameSession;
   }> {
     const response = await api.post(`/game/${sessionId}/setup`, {
+      game_mode: setup.game_mode,
       player_name: setup.player_name,
+      player2_name: setup.player2_name,
       difficulty: setup.difficulty
     });
     return response.data;
