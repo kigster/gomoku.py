@@ -1,0 +1,12 @@
+resources:
+  - github:
+      type: repository
+      name: gomoku-ansi-c
+      owner: kigster
+      branch: main
+  - github:
+      type: repository
+      name: gomoku-cpp23
+      owner: kigster
+      branch: main
+
